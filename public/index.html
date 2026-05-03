@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mini Kerberos Flow Visualizer</title>
+    <!-- React via CDN -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/babel-standalone@6/babel.min.js"></script>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --card-bg: #1e293b;
+            --primary: #3b82f6;
+            --success: #10b981;
+            --error: #ef4444;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border-color: #334155;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            max-width: 900px;
+            width: 100%;
+            padding: 2rem;
+            margin-top: 2rem;
+        }
+        .header {
+            text-align: center;
+            margin-bottom: 3rem;
+            padding-bottom: 2rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+        .header h1 {
+            margin: 0 0 0.5rem 0;
+            font-size: 2.5rem;
+            background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            padding: 1.5rem;
+            margin-bottom: 1.5rem;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+        .card h3 {
+            margin-top: 0;
+            margin-bottom: 1rem;
+            color: var(--primary);
+            font-size: 1.25rem;
+        }
+        input {
+            width: 100%;
+            padding: 0.8rem;
+            margin-bottom: 1rem;
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+            background-color: #0f172a;
+            color: white;
+            box-sizing: border-box;
+            font-size: 1rem;
+        }
+        input:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        button {
+            width: 100%;
+            padding: 0.8rem;
+            border-radius: 8px;
+            border: none;
+            background-color: var(--primary);
+            color: white;
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s;
+            margin-bottom: 1rem;
+        }
+        button:hover { opacity: 0.9; transform: translateY(-1px); }
+        button:disabled { background-color: #475569; cursor: not-allowed; transform: none; }
+        
+        .success-btn { background-color: var(--success); }
+        .success-btn:hover { background-color: #059669; }
+
+        .log-box {
+            background-color: #020617;
+            padding: 1rem;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.875rem;
+            max-height: 250px;
+            overflow-y: auto;
+            border: 1px solid var(--border-color);
+        }
+        .log-entry { margin-bottom: 0.5rem; line-height: 1.4; }
+        .log-time { color: #64748b; margin-right: 0.5rem; }
+        .log-error { color: var(--error); }
+        .log-info { color: var(--text-main); }
+        .log-success { color: var(--success); }
+        
+        .flex-container { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+        .flex-child { flex: 1; min-width: 300px; }
+        
+        .ticket-box {
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px dashed var(--primary);
+            padding: 0.75rem;
+            border-radius: 6px;
+            word-break: break-all;
+            font-size: 0.75rem;
+            color: var(--text-muted);
+            margin-bottom: 1rem;
+        }
+        .data-box {
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid var(--success);
+            padding: 1rem;
+            border-radius: 8px;
+            margin-top: 1rem;
+        }
+        .badge {
+            background-color: #3b82f6;
+            color: white;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="root" class="container"></div>
+
+    <script type="text/babel">
+        function App() {
+            const [logs, setLogs] = React.useState([]);
+            const [tgt, setTgt] = React.useState(null);
+            const [serviceTicket, setServiceTicket] = React.useState(null);
+            const [data, setData] = React.useState(null);
+            
+            const [username, setUsername] = React.useState('alice');
+            const [password, setPassword] = React.useState('password123');
+
+            const addLog = (message, type = 'info') => {
+                setLogs(prev => [...prev, { time: new Date().toLocaleTimeString(), message, type }]);
+            };
+
+            const handleLogin = async () => {
+                setTgt(null); setServiceTicket(null); setData(null);
+                addLog(`[AS] Requesting Ticket Granting Ticket (TGT) for user: ${username}`, 'info');
+                try {
+                    const res = await fetch('/as/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ username, password })
+                    });
+                    const result = await res.json();
+                    if (res.ok) {
+                        addLog('[AS] Success! TGT granted.', 'success');
+                        setTgt(result.tgt);
+                    } else {
+                        addLog(`[AS] Error: ${result.error}`, 'error');
+                    }
+                } catch (e) {
+                    addLog(`Network Error: ${e.message}`, 'error');
+                }
+            };
+
+            const handleRequestService = async () => {
+                addLog('[TGS] Presenting TGT to request Service Ticket for "data-service"...', 'info');
+                try {
+                    const res = await fetch('/tgs/request-service', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ tgt, serviceName: 'data-service' })
+                    });
+                    const result = await res.json();
+                    if (res.ok) {
+                        addLog('[TGS] Success! Service Ticket granted.', 'success');
+                        setServiceTicket(result.serviceTicket);
+                    } else {
+                        addLog(`[TGS] Error: ${result.error}`, 'error');
+                    }
+                } catch (e) {
+                    addLog(`Network Error: ${e.message}`, 'error');
+                }
+            };
+
+            const handleAccessService = async () => {
+                addLog('[Service] Accessing Protected Service with Service Ticket...', 'info');
+                try {
+                    const res = await fetch('/service/data', {
+                        method: 'GET',
+                        headers: { 'Authorization': `Bearer ${serviceTicket}` }
+                    });
+                    const result = await res.json();
+                    if (res.ok) {
+                        addLog(`[Service] Access Granted! Data retrieved.`, 'success');
+                        setData(result.data);
+                    } else {
+                        addLog(`[Service] Error: ${result.error}`, 'error');
+                    }
+                } catch (e) {
+                    addLog(`Network Error: ${e.message}`, 'error');
+                }
+            };
+
+            return (
+                <div>
+                    <div className="header">
+                        <h1>Mini Kerberos Visualizer</h1>
+                        <p style={{color: 'var(--text-muted)'}}>
+                            <span className="badge">1. AS (Auth)</span> ➔ 
+                            <span className="badge" style={{backgroundColor: '#8b5cf6', margin: '0 8px'}}>2. TGS (Tickets)</span> ➔ 
+                            <span className="badge" style={{backgroundColor: '#10b981'}}>3. SS (Service)</span>
+                        </p>
+                    </div>
+
+                    <div className="flex-container">
+                        {/* Step 1: Authentication */}
+                        <div className="card flex-child">
+                            <h3>1. Client Authentication</h3>
+                            <p style={{fontSize: '0.875rem', color: 'var(--text-muted)', marginBottom: '1rem'}}>
+                                Authenticate with the Authentication Server (AS) to get a Ticket Granting Ticket (TGT).
+                            </p>
+                            <input value={username} onChange={e => setUsername(e.target.value)} placeholder="Username (alice/bob)" />
+                            <input value={password} onChange={e => setPassword(e.target.value)} type="password" placeholder="Password" />
+                            <button onClick={handleLogin}>Login (Get TGT)</button>
+                            
+                            {tgt && (
+                                <div className="ticket-box">
+                                    <strong style={{color: 'white'}}>🎟️ Ticket Granting Ticket (TGT):</strong><br/>
+                                    {tgt.substring(0, 45)}...
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Step 2 & 3: TGS and Service */}
+                        <div className="card flex-child">
+                            <h3>2. Service Access</h3>
+                            <p style={{fontSize: '0.875rem', color: 'var(--text-muted)', marginBottom: '1rem'}}>
+                                Use the TGT to get a Service Ticket, then access the Protected API.
+                            </p>
+                            <button onClick={handleRequestService} disabled={!tgt} style={{backgroundColor: tgt ? '#8b5cf6' : ''}}>
+                                Request Service Ticket (TGS)
+                            </button>
+                            
+                            {serviceTicket && (
+                                <div className="ticket-box" style={{borderColor: '#8b5cf6', background: 'rgba(139, 92, 246, 0.1)'}}>
+                                    <strong style={{color: 'white'}}>🎫 Service Ticket:</strong><br/>
+                                    {serviceTicket.substring(0, 45)}...
+                                </div>
+                            )}
+
+                            <button onClick={handleAccessService} disabled={!serviceTicket} className={serviceTicket ? "success-btn" : ""}>
+                                Access Protected Service
+                            </button>
+                            
+                            {data && (
+                                <div className="data-box">
+                                    <strong style={{color: 'white'}}>✅ Data Retrieved!</strong><br/><br/>
+                                    <span style={{color: 'var(--text-muted)'}}>User:</span> {data.user}<br/>
+                                    <span style={{color: 'var(--text-muted)'}}>Secret:</span> {data.secretInfo}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Console Logs */}
+                    <div className="card" style={{marginTop: '0'}}>
+                        <h3>Action Log</h3>
+                        <div className="log-box">
+                            {logs.map((log, i) => (
+                                <div key={i} className={`log-entry log-${log.type}`}>
+                                    <span className="log-time">[{log.time}]</span> 
+                                    {log.message}
+                                </div>
+                            ))}
+                            {logs.length === 0 && <div style={{color: '#475569'}}>Interact with the application to see logs...</div>}
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "name": "Mini Kerberos Auth System",
+  "description": "An academic demonstration of the Kerberos authentication protocol using AS, TGS, and Service Server flows.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
